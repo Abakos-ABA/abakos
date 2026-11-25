@@ -23,7 +23,7 @@ GUT = {
     "analyse": {"akteure": [{"person": "Donald Trump", "funktion": "US-Präsident"},
                             {"person": "Wolodymyr Selenskyj", "funktion": "Präsident der Ukraine"},
                             {"person": "Christine Lagarde", "funktion": "EZB-Präsidentin"}]},
-    "titel": "Trump stellt Kiew ein Ultimatum + Lagarde warnt vor 4 Prozent?",
+    "titel": "Trump News: Stellt er Kiew jetzt ein Ultimatum?",
     "titel_varianten": ["Trump stellt Kiew ein Ultimatum + Lagarde warnt vor 4 Prozent?",
                         "Selenskyj unter Druck: Was will Trump wirklich?",
                         "Lagarde warnt, Trump droht: Wer zahlt die Rechnung?"],
@@ -70,6 +70,14 @@ class PaketPruefung(unittest.TestCase):
         s["hook"] = "Trump droht. Selenskyj schweigt. Lagarde warnt. Brüssel zögert. Das alles gleich in Weltlage Kompakt."
         hart, _ = ws.paket_pruefen(s)
         self.assertTrue(any("Sätze" in h for h in hart), hart)
+
+    def test_titel_ohne_news_aktuell_schema_hart(self):
+        s = copy.deepcopy(GUT)
+        s["titel"] = "Trump stellt Kiew ein Ultimatum?"
+        hart, _ = ws.paket_pruefen(s)
+        self.assertTrue(any("Schema" in f for f in hart), hart)
+        for gut in ("Trump News: Droht jetzt der Zoll-Eklat?", "Ukraine aktuell: Greift Russland Kiew neu an?"):
+            self.assertTrue(ws.TITEL_SCHEMA_RE.match(gut), gut)
 
     def test_titel_ohne_namen_und_zu_lang(self):
         s = copy.deepcopy(GUT)
@@ -177,6 +185,11 @@ class SlotPlanung(unittest.TestCase):
 
 class MetadatenUndThumbnail(unittest.TestCase):
     def test_metadaten_und_thumbnail(self):
+        # Experiment "BREAKING:"-Praefix (Task 20261019-223623-e943) haengt sonst vor jeden Titel - hier geht es
+        # um Beschreibung/Thumbnail, nicht um das Experiment, darum fuer diesen Test abgeschaltet.
+        alt_breaking = wt.NEWS_WELTLAGE_TITEL_BREAKING
+        wt.NEWS_WELTLAGE_TITEL_BREAKING = False
+        self.addCleanup(lambda: setattr(wt, "NEWS_WELTLAGE_TITEL_BREAKING", alt_breaking))
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             news = [{"sources": ["A", "B"], "articles": [{"title": "X", "url": "https://a.example/1",

@@ -246,10 +246,10 @@ Regeln:
 - Jede Storyline stuetzt sich NUR auf Artikel aus der nummerierten Liste unten (mindestens 3 Artikel, moeglichst aus
   verschiedenen Quellen). Gruppiere die Artikel einer Storyline in 2 bis 4 «meldungen» (jede Meldung = Liste von
   Artikelnummern zu einem Teilaspekt, wichtigste zuerst).
-- titel: GENAU EINE zugespitzte Frage auf Deutsch, hoechstens 65 Zeichen, endet mit «?» - nur dieser eine Frage-Satz,
-  KEIN vorangestellter Doppelpunkt-Teil (kein «X: Y?») und KEIN Plus-Verbund zweier Ereignisse (kein «A + B?»): die
-  Titel-/Thumbnail-Auswertung vom 19.10.2026 (reports/weltlage_titelformel_20261019.md) zeigt diese Zusatzklausel bei
-  Folgen wie Shorts schwaecher (weniger Aufrufe/Tag, mehr Swipe-away). Nennt eine bereits bekannte Person/Institution
+- titel: Schema seit 25.11.2026 «Akteur News: Frage?» bzw. «Land/Konflikt aktuell: Frage?», hoechstens 65 Zeichen,
+  endet mit «?», z.B. «Trump News: Droht der Zoll-Eklat?» (passend zu den Suchwoertern «Trump News», «Ukraine aktuell»);
+  KEIN Plus-Verbund zweier Ereignisse (kein «A + B?»): die Auswertung vom 19.10.2026
+  (reports/weltlage_titelformel_20261019.md) zeigt ihn schwaecher. Nennt eine bereits bekannte Person/Institution
   (z.B. Trump, Putin, Selenskyj, Nato, EU) als Subjekt der Frage, auch wenn eine Nebenfigur das Ereignis ausgeloest
   hat, und enthaelt ein klares Konfliktverb (droht, eskaliert, stuerzt, greift an, u.ae.).
 - inhalt: genau ein Satz auf Deutsch, was die Folge erzaehlt (konkret, mit dem staerksten Fakt).

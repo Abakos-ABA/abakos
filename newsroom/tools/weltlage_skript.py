@@ -391,6 +391,8 @@ def pruefen(s: dict, anzahl_meldungen: int, prompt_name: str, laenge: str = "lan
 # Ich-Form mit markierter Meinung, genau eine Kommentarfrage. Nur fuer den Prompt «analyse».
 HOOK_SCHLUSS = "Das alles gleich in Weltlage Kompakt."
 TITEL_MAX, TITEL_MIN = 70, 35
+# seit 25.11.2026 (Marlon-Ja): Hauptakteur + «News»/«aktuell» vorne, passend zu Suchwoertern wie «Trump News deutsch»
+TITEL_SCHEMA_RE = re.compile(r"^\S+(\s\S+){0,2}\s(News|aktuell)\s*:")
 THUMB_FARBEN = ("konflikt", "wirtschaft", "politik", "krise")
 THUMB_ZEILE_MAX = 18
 ICH_RE = re.compile(r"\b(ich|mich|mir|mein|meine|meinen|meiner|meinem|meines)\b", re.I)
@@ -507,6 +509,8 @@ def paket_pruefen(s: dict) -> tuple[list[str], list[str]]:
     elif voranstellen_falls_hinten(titel, schlagwoerter) != titel:
         hart.append("Titel beginnt nicht mit dem gesuchten Schlagwort (Name/Land/Konflikt) in den ersten Wörtern "
                     f"- es steht erst weiter hinten: «{titel}».")
+    if not TITEL_SCHEMA_RE.match(titel):
+        hart.append(f"Titel nicht im Schema «Akteur News/aktuell: Zuspitzung» (z.B. «Trump News: Droht jetzt der Zoll-Eklat?»): «{titel}».")
     if not titel.rstrip().endswith(("?", "!")):
         hinweis.append("Titel endet weder mit «?» noch mit «!» (Zuspitzung).")
     if len(re.findall(r"\b[A-ZÄÖÜ]{4,}\b", titel)) > 1:
