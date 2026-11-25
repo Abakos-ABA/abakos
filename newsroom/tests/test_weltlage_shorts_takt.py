@@ -102,6 +102,8 @@ class ShortsTaktTest(unittest.TestCase):
                   mock.patch.object(takt_mod, "VERLAUF_PFAD", tmp / "v.json"),
                   mock.patch.object(takt_mod, "slots", lambda: ["08:00"]),
                   mock.patch.object(takt_mod, "_thumbnail_setzen_versucht", _thumb),
+                  # Thumbnail-Tor (seit 13.11.) ruft echte OCR auf; Fake-Titel «T» faellt dort immer durch
+                  mock.patch.object(takt_mod, "_thumbnail_tor", lambda *a, **k: None),
                   mock.patch.dict(sys.modules, {"upload.youtube_playwright": fake_up, "weltlage_entscheid": fake_ent})):
             p.start()
             self.addCleanup(p.stop)
@@ -257,6 +259,7 @@ class NachtragTaktTest(unittest.TestCase):
         for p in (mock.patch.object(takt_mod, "NACHTRAG_PFAD", tmp / "n.json"),
                   mock.patch.object(takt_mod, "VERLAUF_PFAD", tmp / "v.json"),
                   mock.patch.object(takt_mod, "_thumbnail_setzen_versucht", _thumb),
+                  mock.patch.object(takt_mod, "_thumbnail_tor", lambda *a, **k: None),
                   mock.patch.dict(sys.modules, {"upload.youtube_playwright": fake_up, "weltlage_entscheid": fake_ent})):
             p.start()
             self.addCleanup(p.stop)

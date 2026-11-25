@@ -38,7 +38,8 @@ from config.settings import DATA_DIR, STATE_DIR  # noqa: E402
 
 VERLAUF = STATE_DIR / "weltlage_short_eigen.json"
 KEY_PREFIX = "short-eigen"
-ZIEL_WARTESCHLANGE = 2           # so viele fertige eigene Shorts sollen in der Warteschlange liegen
+ZIEL_WARTESCHLANGE = 4           # so viele fertige eigene Shorts sollen in der Warteschlange liegen (= 1 Tag Vorrat bei
+                                 # 4 Slots; Befund 25.11.2026: mit 2 lief der Takt 21.-24.11. bei GPU-Stau 14x leer)
 MAX_PRO_LAUF = 2                 # hoechstens so viele Shorts pro Aufruf (Laufzeit)
 THEMA_SCHWELLE = 0.5             # Aehnlichkeit (weltlage_themen.aehnlichkeit) ab der ein Thema als Wiederholung gilt
 WOERTER_MIN, WOERTER_MAX = 72, 105      # ruhigere Stimme (Profil I, 20.11.2026) ~2,2 Woerter/s -> 33 bis 48 s (Limit 59 s)
@@ -81,9 +82,30 @@ def _eigene_in_warteschlange() -> int:
     return sum(1 for e in takt.warteschlange() if str(e.get("key", "")).startswith(KEY_PREFIX))
 
 
+def _kopf(g: dict) -> str:
+    return " ".join((a.get("title") or "") for a in (g.get("articles") or [])[:3])
+
+
 def _bekannte_titel() -> list[str]:
-    """Titel der letzten Folgen + eigener Shorts, gegen die ein neues Thema geprueft wird."""
-    titel = [s.get("titel", "") for s in _lesen().get("shorts", [])[-40:]]
+    """Titel der letzten Folgen + eigener Shorts, gegen die ein neues Thema geprueft wird. Befund 25.11.2026: der
+    Short-Titel ist deutsch, die Artikel-Schlagzeilen (kopf) oft englisch - der Vergleich kopf<->Titel griff nie, zwei
+    Huawei-Shorts aus derselben Meldungsgruppe lagen hintereinander in der Warteschlange. Darum auch den gespeicherten
+    kopf jedes gebauten Shorts und den kopf der noch wartenden Warteschlangen-Eintraege mitvergleichen."""
+    shorts = _lesen().get("shorts", [])[-40:]
+    titel = [s.get("titel", "") for s in shorts] + [s.get("kopf", "") for s in shorts]
+    try:
+        import weltlage_shorts_takt as takt
+        for e in takt.warteschlange():
+            if not str(e.get("key", "")).startswith(KEY_PREFIX):
+                continue
+            titel.append(str((e.get("meta") or {}).get("title") or ""))
+            try:
+                titel.append(_kopf(json.loads((Path(e["ordner"]) / "skript.json").read_text(encoding="utf-8"))
+                                   .get("material") or {}))
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+    except Exception as e:   # noqa: BLE001 - ohne Warteschlangen-Abgleich bleibt der Verlauf
+        print(f"Warteschlangen-Abgleich nicht moeglich ({type(e).__name__}: {e})", flush=True)
     try:
         import weltlage_themen as th
         titel += [f.get("titel") or f.get("title") or "" for f in th.vergangene_folgen(4)]
@@ -96,7 +118,7 @@ def thema_waehlen(gruppen: list[dict]) -> dict | None:
     import weltlage_themen as th
     bekannt = _bekannte_titel()
     for g in gruppen:
-        kopf = " ".join((a.get("title") or "") for a in g["articles"][:3])
+        kopf = _kopf(g)
         if all(th.aehnlichkeit(kopf, b) < THEMA_SCHWELLE for b in bekannt):
             return g
     return None
@@ -336,7 +358,7 @@ def produziere_einen(log=print) -> dict | None:
     key = f"{KEY_PREFIX}-{ordner.name}"
     takt.einreihen(key, "eigen", ordner, [erg])
     v = _lesen()
-    v["shorts"].append({"titel": s["titel"], "ordner": str(ordner), "zeit": datetime.now().astimezone().isoformat(
+    v["shorts"].append({"titel": s["titel"], "kopf": _kopf(gruppe), "ordner": str(ordner), "zeit": datetime.now().astimezone().isoformat(
         timespec="seconds"), "dauer_s": erg["dauer"]})
     v["shorts"] = v["shorts"][-200:]
     _schreiben(v)
