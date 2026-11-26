@@ -417,7 +417,12 @@ def _nachnamen(s: dict) -> set[str]:
               + [h.get("wer") for h in s.get("handlungen") or []]):
         p = re.sub(r"\(.*?\)", "", str(p or "")).strip()
         if p:
-            last = p.split()[-1].strip(".,;:")
+            teile = p.split()
+            last = teile[-1].strip(".,;:")
+            # Familienname vorne (koreanisch/chinesisch, z.B. «Kim Jong Un»): das letzte Wort ist dann zu kurz
+            # («Un») - sonst fehlte «Kim» als Schlagwort und Tageslauf 26.11. 10:00 brach am Titel-Check ab.
+            if len(last) < 3 and len(teile) > 1:
+                last = teile[0].strip(".,;:")
             if len(last) >= 3 and last[0].isupper():
                 namen.add(last)
     return namen

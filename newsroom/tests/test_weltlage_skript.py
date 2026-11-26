@@ -56,6 +56,15 @@ class SchlagwoerterDerFolgeTest(unittest.TestCase):
         s["abschnitte"][0]["text"] = "Die Ukraine meldet neue Angriffe auf Energieanlagen."
         self.assertIn("Ukraine", sk.schlagwoerter_der_folge(s))
 
+    def test_familienname_vorne(self):
+        # Tageslauf 26.11.2026 10:00: «Kim Jong Un» ergab nur «Un» (zu kurz) -> Titel-Check brach ab
+        s = _basis_skript("Kim Jong Un News: Droht Kim jetzt offen mit Atomkrieg?")
+        s["analyse"]["akteure"] = [{"person": "Kim Jong Un"}]
+        self.assertIn("Kim", sk.schlagwoerter_der_folge(s))
+        self.assertEqual(sk.voranstellen_falls_hinten("Kim Jong Un News: Eskaliert Nordkoreas Atomdrohung jetzt?",
+                                                      sk.schlagwoerter_der_folge(s) | {"Nordkoreas"}),
+                         "Kim Jong Un News: Eskaliert Nordkoreas Atomdrohung jetzt?")
+
 
 class VoranstellenFallsHintenTest(unittest.TestCase):
     def test_schlagwort_schon_vorne_bleibt_unveraendert(self):
