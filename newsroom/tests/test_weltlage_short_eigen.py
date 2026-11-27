@@ -46,5 +46,33 @@ class ThemaWahlTest(unittest.TestCase):
         self.assertIs(se.thema_waehlen([GRUPPE]), GRUPPE)
 
 
+class LockTest(unittest.TestCase):
+    """Vorfall 27.11.2026: das Zeitlimit eines alten Laufs loeschte das Lock des neueren, es liefen zwei parallel."""
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        p = mock.patch.object(se, "LOCK", self.tmp / "l.lock")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_fremdes_lock_bleibt_beim_freigeben(self):
+        se.LOCK.write_text("999999", encoding="utf-8")
+        se._lock_freigeben()
+        self.assertTrue(se.LOCK.exists())
+
+    def test_eigenes_lock_wird_freigegeben(self):
+        self.assertTrue(se._lock_nehmen())
+        se._lock_freigeben()
+        self.assertFalse(se.LOCK.exists())
+
+    def test_zweiter_lauf_bekommt_kein_lock(self):
+        with mock.patch.object(se, "_pid_lebt", lambda pid: True):
+            se.LOCK.write_text("999999", encoding="utf-8")
+            self.assertFalse(se._lock_nehmen())
+            self.assertEqual(se.auffuellen()["grund"], "anderer Auffuell-Lauf aktiv")
+
+    def test_takt_ein_short_pro_lauf(self):
+        self.assertEqual((se.ZIEL_WARTESCHLANGE, se.MAX_PRO_LAUF), (1, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

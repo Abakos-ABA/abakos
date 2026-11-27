@@ -344,9 +344,9 @@ NEWS_WELTLAGE_LIPSYNC_ZOOM = int(os.environ.get("NEWS_WELTLAGE_LIPSYNC_ZOOM", st
 # Veroeffentlichungs-Slots mehr, Themenwahl erst beim Produktionsstart"): die Themenwahl (Schritt 0) beginnt GENAU
 # zum Slot, nicht mehr Stunden vorher fuer einen spaeteren Veroeffentlichungstermin; veroeffentlicht wird, sobald die
 # Folge fertig und freigegeben ist - egal wie spaet, nie wegen Verspaetung verworfen (vorher: Slots = Veroeffent-
-# lichungszeiten, Produktionsstart = Slot minus errechnetem Vorlauf). Standard zweimal taeglich 00:00 und 10:00.
+# lichungszeiten, Produktionsstart = Slot minus errechnetem Vorlauf). Seit 27.11.2026 (Marlon) nur noch 1 Folge/Tag: 00:00.
 NEWS_WELTLAGE_TAEGLICH = os.environ.get("NEWS_WELTLAGE_TAEGLICH", "0") == "1"
-NEWS_WELTLAGE_SLOTS = [s.strip() for s in os.environ.get("NEWS_WELTLAGE_SLOTS", "00:00,10:00").split(",") if s.strip()]
+NEWS_WELTLAGE_SLOTS = [s.strip() for s in os.environ.get("NEWS_WELTLAGE_SLOTS", "00:00").split(",") if s.strip()]
 # Sichtbarkeit nur fuer Weltlage-Folgen (die Shorts-Pipeline behaelt NEWS_UPLOAD_VISIBILITY): public|unlisted|private
 NEWS_WELTLAGE_UPLOAD_VISIBILITY = os.environ.get("NEWS_WELTLAGE_UPLOAD_VISIBILITY", "public").lower()
 # Nur noch Meldeschwelle fuer die Weltlage-Wache (ab wann ein fertiger Lauf als "spaet" im Lagebild auftaucht) -
@@ -394,7 +394,8 @@ NEWS_WELTLAGE_SHORTS_VERZUG_MINUTEN = float(os.environ.get("NEWS_WELTLAGE_SHORTS
 # (tools/weltlage_shorts_takt.py, von der Weltlage-Wache stuendlich aufgerufen) - Uhrzeiten bewusst NICHT auf
 # den Folgen-Produktionsstarts (NEWS_WELTLAGE_SLOTS, Standard seit 16.10.2026 00:00/10:00), damit Shorts nie um
 # dieselbe Zeit wie eine Folge hochladen und die Browser-Automatik (dasselbe Edge-Profil) nicht kollidiert.
-NEWS_WELTLAGE_SHORTS_SLOTS = os.environ.get("NEWS_WELTLAGE_SHORTS_SLOTS", "02:00,08:00,14:00,20:00")
+# Seit 27.11.2026 (Marlon): 1 eigener Short/Tag um 17:00 (vorher 4: 11/14/17/20).
+NEWS_WELTLAGE_SHORTS_SLOTS = os.environ.get("NEWS_WELTLAGE_SHORTS_SLOTS", "17:00")
 
 # --- Weltlage Kompakt: Themenwahl nur wirklich neue Themen (rexemre 07.10.2026, Task 20261007-174635-f7ff) ---
 # Seit der Vortagswahl (THEMENWAHL-Fenster beginnt ~16 h vor dem Slot) reicht das alte 48-h-Fenster nicht mehr aus,

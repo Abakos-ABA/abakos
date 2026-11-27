@@ -552,11 +552,14 @@ def nachtrag_takt(now: datetime | None = None, trocken: bool = False) -> dict:
     if not faellige:
         return {"faellig": False, "rest": len(liste)}
     eintrag = faellige[0]
+    verlauf = _lesen(VERLAUF_PFAD, {"hochgeladen": []})
+    heute = sum(1 for e in verlauf.get("hochgeladen") or [] if str(e.get("zeit", "")).startswith(now.date().isoformat()))
+    if heute >= len(slots()):   # Tagesgrenze (Marlon 27.11.2026: 1 Short/Tag): Nachtrag bleibt liegen, nichts verworfen
+        return {"faellig": False, "rest": len(liste), "grund": f"Tagesgrenze {len(slots())} Short(s) erreicht"}
     if trocken:
         return {"faellig": True, "hochgeladen": False, "grund": f"WUERDE hochladen: {eintrag['meta']['title']}"}
     from upload.youtube_playwright import UploadHaltedForReview, upload_datei
     mp4 = Path(eintrag["mp4"])
-    verlauf = _lesen(VERLAUF_PFAD, {"hochgeladen": []})
     if not mp4.exists():
         liste = [e for e in liste if e is not eintrag]
         _schreiben(NACHTRAG_PFAD, liste)

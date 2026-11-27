@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Weltlage Kompakt: eigenstaendige Shorts (rexemre 29.10.2026, Telegram): Shorts sind NICHT mehr Ausschnitte der
 Folgen (tools/weltlage_shorts.py bleibt als Altbestand, NEWS_WELTLAGE_SHORTS=0 schaltet den Schnitt im Tageslauf
-ab), sondern eigene Themen, eigenes Skript, eigene Produktion, 3 bis 5 pro Tag (Soll: jarvis/tools/kanal_takt.py).
+ab), sondern eigene Themen, eigenes Skript, eigene Produktion; seit 27.11.2026 (Marlon) genau 1 Short pro Tag
+(Slot NEWS_WELTLAGE_SHORTS_SLOTS, Soll: jarvis/tools/kanal_takt.py).
 
 Ablauf je Short (CPU + eine kurze TTS-Strecke, keine Lipsync-Arbeit):
   1. Thema: frische Meldungsgruppe (weltlage_skript.aktuelle_gruppen), die weder einer Folge der letzten Tage noch
@@ -38,9 +39,9 @@ from config.settings import DATA_DIR, STATE_DIR  # noqa: E402
 
 VERLAUF = STATE_DIR / "weltlage_short_eigen.json"
 KEY_PREFIX = "short-eigen"
-ZIEL_WARTESCHLANGE = 4           # so viele fertige eigene Shorts sollen in der Warteschlange liegen (= 1 Tag Vorrat bei
-                                 # 4 Slots; Befund 25.11.2026: mit 2 lief der Takt 21.-24.11. bei GPU-Stau 14x leer)
-MAX_PRO_LAUF = 2                 # hoechstens so viele Shorts pro Aufruf (Laufzeit)
+ZIEL_WARTESCHLANGE = 1           # so viele fertige eigene Shorts sollen in der Warteschlange liegen (= 1 Tag Vorrat;
+                                 # seit 27.11.2026 Marlon: 1 Short/Tag statt 4, vorher 4)
+MAX_PRO_LAUF = 1                 # hoechstens so viele Shorts pro Aufruf (Laufzeit)
 THEMA_SCHWELLE = 0.5             # Aehnlichkeit (weltlage_themen.aehnlichkeit) ab der ein Thema als Wiederholung gilt
 WOERTER_MIN, WOERTER_MAX = 72, 105      # ruhigere Stimme (Profil I, 20.11.2026) ~2,2 Woerter/s -> 33 bis 48 s (Limit 59 s)
 LAENGE_MAX = 59.0                # YouTube-Shorts-Grenze 60 s, 1 s Reserve
@@ -389,6 +390,21 @@ def _pid_lebt(pid: int) -> bool:
     except OSError:
         return False
 
+def _lock_pid() -> int:
+    try:
+        return int(LOCK.read_text(encoding="utf-8").split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _lock_freigeben() -> None:
+    """Lock nur loeschen, wenn es diesem Prozess gehoert. Vorfall 27.11.2026: das Zeitlimit eines alten Laufs loeschte
+    blind das Lock des neueren, die naechste Wache-Runde startete daneben einen dritten - es liefen dauernd zwei
+    Auffuell-Laeufe (vier Python-Prozesse) parallel."""
+    if _lock_pid() == os.getpid():
+        LOCK.unlink(missing_ok=True)
+
+
 def _lock_nehmen() -> bool:
     """Nur ein Auffuell-Lauf gleichzeitig: Lock mit PID, gilt nur solange diese PID lebt und das Lock juenger als
     LOCK_MAX_S ist. Atomar angelegt (O_EXCL), damit zwei gleichzeitige Starts nicht beide gewinnen."""
@@ -417,13 +433,18 @@ def _lock_nehmen() -> bool:
 
 
 def _watchdog_starten() -> None:
-    """Beendet den ganzen Lauf nach LAUF_MAX_S (auch das Kind-python) und raeumt das Lock."""
+    """Beendet den ganzen Lauf nach LAUF_MAX_S samt eigener Unterprozesse (TTS-/Veredelungs-Worker blieben sonst
+    verwaist liegen) und raeumt das eigene Lock."""
+    import subprocess
     import threading
 
     def halt():
         try:
-            LOCK.unlink(missing_ok=True)
+            _lock_freigeben()
             print(f"Zeitlimit {LAUF_MAX_S // 60} min erreicht, Lauf beendet", flush=True)
+            if os.name == "nt":   # nur der eigene Baum (diese PID), nie fremde Prozesse
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(os.getpid())], capture_output=True, timeout=30,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         finally:
             os._exit(3)
     t = threading.Timer(LAUF_MAX_S, halt)
@@ -447,7 +468,7 @@ def auffuellen(ziel: int = ZIEL_WARTESCHLANGE, log=print) -> dict:
                 fehler.append(f"{type(e).__name__}: {str(e)[:300]}")
                 break
     finally:
-        LOCK.unlink(missing_ok=True)
+        _lock_freigeben()
     return {"gebaut": gebaut, "in_warteschlange": _eigene_in_warteschlange(), "fehler": fehler,
             "dauer_s": round(time.time() - t0)}
 
