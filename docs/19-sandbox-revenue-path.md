@@ -29,5 +29,5 @@ Uniswap-v2 fork, factory `feeTo` points to the agent wallet. Each epoch the agen
 
 ## Known gaps (to keep copy honest)
 - Burn is a send to an unspendable address, not a supply-reducing burn (mainnet TODO). Treasury/burn addresses are code constants on the sandbox; mainnet should use gov params.
-- The module docstring at the top of `provider-agent/agent.py` still describes the old Kryptex/USDT-on-BSC flow, while README/fee-model describe unMineable -> USDC over IBC. The code default `ABA_USDT_SOURCE` is still `kryptex-bsc`; confirm which source is active on the server before quoting numbers.
+- The module docstring at the top of `provider-agent/agent.py` still describes the old Kryptex/USDT-on-BSC flow, while README/fee-model describe unMineable -> USDC over IBC. The code default `ABA_USDT_SOURCE` is still `kryptex-bsc`, but the live `abakos-agent.service` on the validator sets `ABA_USDT_SOURCE=ibc` (checked 2026-11-30, service active since 2026-11-26), so the IBC/USDC path described above is the active one.
 - Console wallet-connect bug (see [`18-sandbox-status-and-next-steps.md`](18-sandbox-status-and-next-steps.md)) blocks rental revenue from the Console UI until fixed.
