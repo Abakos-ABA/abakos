@@ -53,6 +53,9 @@ const RESERVE_POL = ethers.parseEther(env("ABA_FWD_RESERVE_POL", "1.5"));
 const NOBLE_RPCS = env("ABA_FWD_NOBLE_RPC", "https://noble-rpc.polkachu.com,https://rpc.cosmos.directory/noble").split(",");
 const FWD_FEE = { amount: [{ denom: "uusdc", amount: env("ABA_FWD_REG_FEE_UUSDC", "25000") }], gas: env("ABA_FWD_REG_GAS", "250000") };
 const FWD_MAX_PER_DAY = Number(env("ABA_FWD_REG_PER_DAY", "300"));
+// Registration costs the relayer FWD_FEE; only pay it once a deposit is worth it
+// (a 1 uusdc dust deposit must not trigger a 25,000 uusdc fee: GHSA-vw6j / v4m4).
+const FWD_MIN_DEPOSIT = BigInt(env("ABA_FWD_MIN_DEPOSIT_UUSDC", "100000"));
 const FWD_RATE_PER_MIN = Number(env("ABA_FWD_REG_PER_MIN_IP", "10"));
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -101,7 +104,9 @@ function hermesTransfer(amount6) {
 async function awaitNobleAndDeliver(lane, c) {
   if (lane.phase === "await_noble") {
     const now = await nobleUusdc();
-    const arrived = now - BigInt(c.noble_before);
+    // Registration fees paid from NOBLE_ADDR since the snapshot lowered the balance; add them back.
+    const feePaid = BigInt(state.fwdFeeSpent || 0) - BigInt(c.fee_before ?? (state.fwdFeeSpent || 0));
+    const arrived = now - BigInt(c.noble_before) + feePaid;
     const expect = c.expected_out ? (BigInt(c.expected_out) * 90n) / 100n : 1n;
     if (arrived >= expect) { c.arrived = arrived.toString(); lane.phase = "leg2"; save(); log("noble arrival:", c.arrived, "uusdc"); }
     else if (Date.now() - (c.await_since || 0) > 45 * 60 * 1000) throw new Error("noble arrival timeout (arrived=" + arrived + ")");
@@ -170,6 +175,7 @@ async function atomTick() {
     if (m.msg_type_url !== "/ibc.applications.transfer.v1.MsgTransfer") throw new Error("unexpected msg type " + m.msg_type_url);
     c.expected_out = msgs.route?.amount_out ?? null;
     c.noble_before = (await nobleUusdc()).toString();
+    c.fee_before = String(state.fwdFeeSpent || 0);
     c.skip_msg = m.msg; // JSON string of the MsgTransfer
     lane.phase = "sign"; save();
     log("atom cycle:", c.amount_display, "-> expect", c.expected_out, "uusdc");
@@ -234,6 +240,7 @@ async function polTick() {
     });
     c.expected_out = msgs.route?.amount_out ?? null;
     c.noble_before = (await nobleUusdc()).toString();
+    c.fee_before = String(state.fwdFeeSpent || 0);
     c.pending_txs = msgs.txs.map((t) => t.evm_tx).filter(Boolean);
     if (!c.pending_txs.length) throw new Error("skip returned no evm txs");
     lane.phase = "leg1"; save();
@@ -340,6 +347,7 @@ async function registerForwarding(recipient, address) {
   const res = await client.signAndBroadcast(NOBLE_ADDR, [msg], FWD_FEE, "abakos dex deposit");
   if (res.code !== 0 && !/already/i.test(res.rawLog || "")) throw new Error("register failed code " + res.code + ": " + String(res.rawLog || "").slice(0, 160));
   state.fwdStats.count++;
+  state.fwdFeeSpent = String(BigInt(state.fwdFeeSpent || 0) + BigInt(FWD_FEE.amount[0].amount));
   state.fwd[recipient] = { address, registered: true, t: new Date().toISOString(), tx: res.transactionHash };
   delete state.fwdPending[recipient];
   save();
@@ -372,7 +380,7 @@ async function fwdPendingTick() {
   for (const [recipient, e] of Object.entries(state.fwdPending)) {
     if (Date.now() - Date.parse(e.t) > 45 * 24 * 3600 * 1000) { delete state.fwdPending[recipient]; save(); continue; }
     try {
-      if (await bankBalance(NOBLE_REST, e.address, "uusdc") > 0n) await registerForwarding(recipient, e.address);
+      if (await bankBalance(NOBLE_REST, e.address, "uusdc") >= FWD_MIN_DEPOSIT) await registerForwarding(recipient, e.address);
     } catch (err) { nobleClient = null; log("fwd pending error:", recipient, err.message); pushErr("fwd", err.message); }
   }
 }

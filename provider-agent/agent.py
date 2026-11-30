@@ -711,6 +711,15 @@ def pay_provider(addr, pusd, coin, use_buyback, aba_price):
         if use_buyback:
             with _lock:
                 pend = int(_providers.get(addr, {}).get("pending_host_usdt", 0)) + int(pusd * SPLIT["host"] * 1e6)
+                # Persist the reserve BEFORE the swap: if buyback_swap raises, the
+                # provider's USDC stays reserved (not swept by the ibc rest-sweep).
+                if addr in _providers:
+                    _providers[addr]["pending_host_usdt"] = pend
+                _state["totals"]["mined_usd"] = round(_state["totals"]["mined_usd"] + pusd, 6)
+                _state["totals"]["aba_bought"] = round(_state["totals"]["aba_bought"] + ptot / 1e6, 6)
+                _state["pending"]["stakers_uaba"] += ps
+                _state["pending"]["treasury_uaba"] += pt
+                _state["pending"]["burn_uaba"] += pb
             # buyback_swap caps to the live balance and reports what it actually
             # spent (0 below the dust floor), so a pending sum larger than the
             # bridged balance simply carries forward instead of reverting on-chain.
@@ -724,14 +733,6 @@ def pay_provider(addr, pusd, coin, use_buyback, aba_price):
                     if USDT_SOURCE == "ibc":
                         _state["ibc_watch"]["swapped6"] = int(_state["ibc_watch"].get("swapped6", 0)) + spent
                     add_payout("buyback", int(out_wei / 1e12), txh, coin)
-                elif addr in _providers:
-                    _providers[addr]["pending_host_usdt"] = pend
-            with _lock:
-                _state["totals"]["mined_usd"] = round(_state["totals"]["mined_usd"] + pusd, 6)
-                _state["totals"]["aba_bought"] = round(_state["totals"]["aba_bought"] + ptot / 1e6, 6)
-                _state["pending"]["stakers_uaba"] += ps
-                _state["pending"]["treasury_uaba"] += pt
-                _state["pending"]["burn_uaba"] += pb
         else:
             r = send(SOURCE_KEY, addr, ph)
             with _lock:
@@ -781,13 +782,21 @@ def dex_fee_tick():
         if allowance < lp:
             _send_evm_tx(PAIR, _SEL_APPROVE + abi_encode(["address", "uint256"], [ROUTER, (1 << 256) - 1]).hex(), gas=80000)
         bal_before = int(_rpc("eth_getBalance", [acct.address, "latest"]), 16)
+        usdc_before = max(0, usdt_balance_of(acct.address))
         data = _SEL_REMOVE_LIQ_ETH + abi_encode(
             ["address", "uint256", "uint256", "uint256", "address", "uint256"],
             [USDT, lp, 0, 0, acct.address, int(time.time()) + 300],
         ).hex()
         _send_evm_tx(ROUTER, data, gas=SWAP_GAS)
-        usdc6 = usdt_balance_of(acct.address)
-        if usdc6 > 0:
+        # Swap ONLY the USDC the LP burn just released. The wallet also holds
+        # bridged mining USDC (providers' reserved pending_host_usdt, unattributed
+        # inflow); sweeping the whole balance would book it as DEX fee and desync
+        # ibc_watch (advisories GHSA-4jgc / GHSA-h4mw).
+        usdc_after = max(0, usdt_balance_of(acct.address))
+        with _lock:
+            reserved = sum(int(p.get("pending_host_usdt", 0)) for p in _providers.values())
+        usdc6 = min(max(0, usdc_after - usdc_before), max(0, usdc_after - reserved))
+        if usdc6 >= MIN_SWAP_USDT:
             buyback_swap(usdc6, acct.address)
         gained_wei = int(_rpc("eth_getBalance", [acct.address, "latest"]), 16) - bal_before
         if gained_wei <= 0:
@@ -918,6 +927,7 @@ def step():
     # This epoch's distributable USD value. "kryptex-bsc": the REAL USDT that
     # arrived in the treasury (sized to actual Kryptex payouts). "oracle": the
     # sandbox estimate (weighted shares ≈ hashes -> USD via the CPU coin rate).
+    ibc_cumulative6 = None
     if USDT_SOURCE == "ibc":
         # Real USDC delivered to the buyback wallet by the bridge forwarder
         # (unMineable ATOM/POL -> Skip -> Noble -> IBC -> here). Distribute the whole
@@ -935,8 +945,8 @@ def step():
             cumulative6 = bal6 + int(iw.get("swapped6", 0))
             new6 = max(0, cumulative6 - int(iw.get("credited6", 0)))
             epoch_usd = new6 / 1e6
+            ibc_cumulative6 = cumulative6
             with _lock:
-                iw["credited6"] = cumulative6
                 _state.setdefault("buyback", {})["usdc_balance"] = round(bal6 / 1e6, 6)
         else:
             epoch_usd = 0.0
@@ -1009,6 +1019,12 @@ def step():
                 attribution[p["address"]] = pusd
         if attribution:
             attr_src = "self-report"
+
+    # ibc: mark the inflow credited only once it is actually attributed; with no
+    # shares (proxy restart/idle window) it stays pending for the next epoch.
+    if USDT_SOURCE == "ibc" and attribution and epoch_usd > 0 and ibc_cumulative6 is not None:
+        with _lock:
+            _state["ibc_watch"]["credited6"] = ibc_cumulative6
 
     for addr, pusd in attribution.items():
         pay_provider(addr, pusd, mining_coin, use_buyback, aba_price)
