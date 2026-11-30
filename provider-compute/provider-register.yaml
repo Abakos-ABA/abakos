@@ -8,3 +8,7 @@ attributes:
     value: community
   - key: capabilities/cpu/arch
     value: x86-64
+  - key: capabilities/storage/1/class
+    value: beta3
+  - key: capabilities/storage/1/persistent
+    value: "true"

@@ -15,7 +15,7 @@ This is a plan, not a promise — dates move when security or correctness needs 
 
 - [x] MetaMask-signed Console deployments (EIP-191 fallback, regression tests, end-to-end sandbox suite)
 - [ ] Console templates, bundles and add-ons with ABA escrow (3% marketplace fee)
-- [ ] Persistent storage and IP leases for deployments
+- [x] Persistent storage (beta3, local-path); IP leases still open
 - [ ] Provider onboarding on vanilla Linux without special commands (`provider-compute/`)
 - [ ] Manage compute providers from a main account via `authz`
 
