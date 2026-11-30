@@ -15,6 +15,14 @@ sudo chmod +x /usr/local/bin/abakosd
 
 ## A) Headless server (recommended)
 
+One command (fetches the repo to /opt/abakos, gets or builds `abakosd`, installs k3s + provider, registers, starts the service):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Abakos-ABA/abakos/main/provider-compute/install.sh | sudo DOMAIN=provider.yourhost.tld bash
+```
+
+Or from a checkout:
+
 ```bash
 git clone https://github.com/Abakos-ABA/abakos.git
 cd abakos

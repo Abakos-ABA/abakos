@@ -15,7 +15,25 @@
 #   PUBLIC_IP=...                 override auto-detect for HOST_URI
 #   ALLOW_ON_NODE=1               override safety guard (NOT recommended)
 set -euo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"
+
+# ---- bootstrap: when piped from curl there is no checkout next to us -> fetch it, re-run from there ----
+SELF_DIR=""
+case "${BASH_SOURCE[0]:-}" in ""|bash|/dev/*|/proc/*) ;; *) SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)";; esac
+if [ -z "$SELF_DIR" ] || [ ! -f "$SELF_DIR/config/network.sh" ]; then
+  [ "$(id -u)" -eq 0 ] || { echo "!! Run as root:  curl -fsSL <url> | sudo bash"; exit 1; }
+  REPO_URL="${ABA_REPO_URL:-https://github.com/Abakos-ABA/abakos.git}"
+  REPO_REF="${ABA_REPO_REF:-main}"
+  CHECKOUT="${ABA_CHECKOUT:-/opt/abakos}"
+  echo "== fetching $REPO_URL ($REPO_REF) -> $CHECKOUT =="
+  command -v git >/dev/null 2>&1 || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates; }
+  if [ -d "$CHECKOUT/.git" ]; then
+    git -C "$CHECKOUT" fetch --depth 1 origin "$REPO_REF" && git -C "$CHECKOUT" checkout -q FETCH_HEAD
+  else
+    git clone --depth 1 --branch "$REPO_REF" "$REPO_URL" "$CHECKOUT"
+  fi
+  exec bash "$CHECKOUT/provider-compute/install.sh" "$@"
+fi
+HERE="$SELF_DIR"
 # shellcheck source=/dev/null
 source "$HERE/config/network.sh"
 
@@ -35,12 +53,31 @@ if [ "${ALLOW_ON_NODE:-0}" != "1" ]; then
   fi
 fi
 
-# ---- abakosd must be present (same-arch Linux binary; copy from the node if needed) ----
+# ---- abakosd must be present: PATH -> release asset -> build from source ----
 if ! command -v abakosd >/dev/null 2>&1; then
-  echo "!! abakosd not found on PATH."
-  echo "   Copy it from the node:  scp root@217.154.169.211:/usr/local/bin/abakosd /usr/local/bin/ && chmod +x /usr/local/bin/abakosd"
-  echo "   (or build it from ../chain). Then re-run."
-  exit 1
+  ARCH="$(uname -m)"; case "$ARCH" in x86_64) ARCH=amd64;; aarch64|arm64) ARCH=arm64;; esac
+  ASSET_URL="${ABAKOSD_URL:-https://github.com/Abakos-ABA/abakos/releases/latest/download/abakosd-linux-$ARCH}"
+  echo "== abakosd not on PATH: trying $ASSET_URL =="
+  if curl -fsSL "$ASSET_URL" -o /tmp/abakosd && file /tmp/abakosd | grep -q ELF; then
+    install -m 0755 /tmp/abakosd /usr/local/bin/abakosd; rm -f /tmp/abakosd
+  else
+    rm -f /tmp/abakosd
+    REPO_ROOT="$(cd "$HERE/.." && pwd)"
+    if [ -d "$REPO_ROOT/chain" ] && [ -d "$REPO_ROOT/chain-sdk" ]; then
+      echo "== no release binary: building abakosd from $REPO_ROOT/chain (takes a while) =="
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq; apt-get install -y -qq build-essential git curl jq ca-certificates
+      if ! command -v go >/dev/null 2>&1; then
+        curl -fsSL "https://go.dev/dl/go1.23.4.linux-$ARCH.tar.gz" | tar -C /usr/local -xz
+      fi
+      export PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=auto
+      (cd "$REPO_ROOT/chain" && CGO_ENABLED=1 go build -mod=mod -o /usr/local/bin/abakosd ./cmd/akash)
+    fi
+  fi
+  command -v abakosd >/dev/null 2>&1 || {
+    echo "!! abakosd could not be obtained (no release asset, no source build)."
+    echo "   Provide it manually (same-arch Linux binary) at /usr/local/bin/abakosd, or set ABAKOSD_URL=<url>. Then re-run."
+    exit 1; }
 fi
 
 echo "== [1/4] k3s + operators =="; bash "$HERE/scripts/00-install-k3s.sh"
